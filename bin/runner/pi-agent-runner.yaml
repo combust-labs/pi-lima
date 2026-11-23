@@ -1,5 +1,6 @@
 # krunkit is the VM backend.
 vmType: krunkit
+mountType: reverse-sshfs
 
 # Required for KVM inside this VM.
 nestedVirtualization: true

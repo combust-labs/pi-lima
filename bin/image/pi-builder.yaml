@@ -1,5 +1,6 @@
 # krunkit is the VM backend.
 vmType: krunkit
+mountType: reverse-sshfs
 
 # Required for KVM inside this VM.
 nestedVirtualization: true
@@ -349,10 +350,13 @@ provision:
       cat >>"${HOME}/.bashrc" <<'EOF'
       # 
       # Find all lima-like mounts:
-      for line in $(findmnt -t virtiofs,9p,fuse.sshfs | grep virtiofs | awk '{print $1}'); do
+      for line in $(grep -E ' - (virtiofs|fuse\.sshfs) ' /proc/self/mountinfo | awk '{print $5 "@" $9}'); do
+
+        __mount=$(echo "${line}" | awk -F"@" '{print $1}')
+        __fstype=$(echo "${line}" | awk -F"@" '{print $2}')
 
         if [ -n "${HARNESS_WORK_DIR}" ]; then
-          if [[ "${line}" == "${HARNESS_WORK_DIR}" ]]; then
+          if [[ "${__mount}" == "${HARNESS_WORK_DIR}" ]]; then
             ln -sfT "${HARNESS_WORK_DIR}" /code
           fi
         fi
@@ -404,19 +408,19 @@ provision:
         #  - when there is, copy it to our "${HOME}/.config/git"
         #  - then use that config to find out which other files from host "${HOME}/.config/git"
         #    have to be copied to ours for that repository to work
-        #  - copy all required files, and nothing else
+        #  - link required files, and nothing else
         #    
         # The end result is that commits work fine and because host's git config files
         # aren't touched on every git commit, the problem can be hopefully.
 
-        if [[ "${line}" == */.config/git ]]; then
+        if [[ "${__mount}" == */.config/git ]]; then
           if [ -f "$(pwd)/.git/config" ]; then
             if [ ! -f "${HOME}/.config/git/config" ]; then
-              if [ -f "${line}/config" ]; then
+              if [ -f "${__mount}/config" ]; then
                 mkdir -p "${HOME}/.config/git"
-                cp -v "${line}/config" "${HOME}/.config/git/config"
-                # strip the suffix from the line to get the "temp HOME"
-                temp_home="$(echo "${line}" | sed 's!/.config/git!!')"
+                cp -v "${__mount}/config" "${HOME}/.config/git/config"
+                # strip the suffix from the __mount to get the "temp HOME"
+                temp_home="$(echo "${__mount}" | sed 's!/.config/git!!')"
                 set +e
                 other_files=$(HOME="${temp_home}" git config \
                   --includes \
@@ -440,7 +444,8 @@ provision:
                   #    = /home/mac-user.guest/.config/git/.config/git/.private.inc
                   #   
                   target_file="${HOME}$(echo "${source_file}" | sed 's!'${temp_home}'!!')"
-                  cp -v "${source_file}" "${target_file}"
+                  mkdir -p $(dirname "${target_file}")
+                  ln -sfT "${source_file}" "${target_file}"
                 done
               fi
             fi
@@ -448,53 +453,53 @@ provision:
         fi
 
         # Handle .../.pi/agent directory:
-        if [[ "${line}" == */.pi/agent ]]; then
+        if [[ "${__mount}" == */.pi/agent ]]; then
 
           # If we have models.json file under that Lima mount ...
-          if [ -f "${line}/models.json" ]; then
+          if [ -f "${__mount}/models.json" ]; then
             # ... and we don't have our local models.json yet ...
             if [ ! -f "${PI_CODING_AGENT_DIR}/models.json" ]; then
               # ... link it because that's the one the user wants to use.
-              ln -sfT "${line}/models.json" "${PI_CODING_AGENT_DIR}/models.json"
+              ln -sfT "${__mount}/models.json" "${PI_CODING_AGENT_DIR}/models.json"
             fi
             if test -h "${PI_CODING_AGENT_DIR}/models.json"; then
               # If local models.json is a link, use the link, do nothing.
-              echo >>/dev/null "Found mounted '${line}/models.json', relinking to '${PI_CODING_AGENT_DIR}/models.json'"
+              echo >>/dev/null "Found mounted '${__mount}/models.json', relinking to '${PI_CODING_AGENT_DIR}/models.json'"
             else
               # Otherwise use the local file directly.
-              echo >/dev/null "[WARN] Found mounted '${line}/models.json' but '${PI_CODING_AGENT_DIR}/models.json' is a file, not a link, will not relink."
+              echo >/dev/null "[WARN] Found mounted '${__mount}/models.json' but '${PI_CODING_AGENT_DIR}/models.json' is a file, not a link, will not relink."
             fi
           fi
 
           # If we have prompts/ directory under that Lima mount ...
-          if [ -d "${line}/prompts" ]; then
+          if [ -d "${__mount}/prompts" ]; then
             # ... and we don't have our local prompts/ yet ...
             if [ ! -d "${PI_CODING_AGENT_DIR}/prompts" ]; then
               # ... link it because that's the one the user wants to use.
-              ln -sfT "${line}/prompts" "${PI_CODING_AGENT_DIR}/prompts"
+              ln -sfT "${__mount}/prompts" "${PI_CODING_AGENT_DIR}/prompts"
             fi
             if test -h "${PI_CODING_AGENT_DIR}/prompts"; then
               # If local prompts/ is a link, use the link, do nothing.
-              echo >>/dev/null "Found mounted '${line}/prompts', using '${PI_CODING_AGENT_DIR}/prompts => ${line}/prompts'"
+              echo >>/dev/null "Found mounted '${__mount}/prompts', using '${PI_CODING_AGENT_DIR}/prompts => ${__mount}/prompts'"
             else
               # If local models.json is a link, use the link, do nothing.
-              echo >/dev/null "[WARN] Found mounted '${line}/prompts' but '${PI_CODING_AGENT_DIR}/prompts' is a directory, not a link, will not relink."
+              echo >/dev/null "[WARN] Found mounted '${__mount}/prompts' but '${PI_CODING_AGENT_DIR}/prompts' is a directory, not a link, will not relink."
             fi
           fi
 
           # If we have sessions/ directory under that Lima mount ...
-          if [ -d "${line}/sessions" ]; then
+          if [ -d "${__mount}/sessions" ]; then
             # ... and we don't have our local sessions/ yet ...
             if [ ! -d "${PI_CODING_AGENT_DIR}/sessions" ]; then
               # ... link it because that's the one the user wants to use.
-              ln -sfT "${line}/sessions" "${PI_CODING_AGENT_DIR}/sessions"
+              ln -sfT "${__mount}/sessions" "${PI_CODING_AGENT_DIR}/sessions"
             fi
             if test -h "${PI_CODING_AGENT_DIR}/sessions"; then
               # If local sessions/ is a link, use the link, do nothing.
-              echo >>/dev/null "Found mounted '${line}/sessions', using '${PI_CODING_AGENT_DIR}/sessions => ${line}/sessions'"
+              echo >>/dev/null "Found mounted '${__mount}/sessions', using '${PI_CODING_AGENT_DIR}/sessions => ${__mount}/sessions'"
             else
               # If local models.json is a link, use the link, do nothing.
-              echo >/dev/null "[WARN] Found mounted '${line}/sessions' but '${PI_CODING_AGENT_DIR}/sessions' is a directory, not a link, will not relink."
+              echo >/dev/null "[WARN] Found mounted '${__mount}/sessions' but '${PI_CODING_AGENT_DIR}/sessions' is a directory, not a link, will not relink."
             fi
           fi
 
