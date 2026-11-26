@@ -52,10 +52,12 @@ done
 [ -z "${image_dir}" ] && echo >&2 "missing argument: --image-dir" && exit 1
 [ -z "${vm_name}" ] && echo >&2 "missing argument: --vm-name" && exit 1
 
-vm_root_image="${image_dir}/${image_name}.qcow2"
+vm_root_image="${image_dir}/bases/${image_name}.qcow2"
 [ ! -f "${vm_root_image}" ] && echo >&2 "VM root filesystem not found at '${vm_root_image}'" && exit 1
 
-vm_image="${vm_root_image}.$(sha256 -s "$(pwd)")"
+vm_image="${image_dir}/$(echo $(pwd)/ | sed -e 's!/!--!g')/${vm_name}.qcow2"
+vm_image_dir=$(dirname "${vm_image}")
+mkdir -p "${vm_image_dir}"
 [ ! -f "${vm_image}" ] && cp -v "${vm_root_image}" "${vm_image}"
 
 if [ ! -d "${lima_config_root}/${vm_name}" ]; then

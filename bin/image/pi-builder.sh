@@ -51,6 +51,7 @@ done
 [ -z "${lima_config_root}" ] && echo >&2 "missing argument: --lima-config-root" && exit 1
 
 
+image_dir="${image_dir}/bases"
 mkdir -p "${image_dir}"
 
 echo >&2 "[${builder_name}]: Creating the builder virtual machine..."
